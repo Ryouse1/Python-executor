@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>My Python Runner</title>
+  <script src="https://cdn.jsdelivr.net/pyodide/v0.26.1/full/pyodide.js"></script>
+</head>
+<body>
+  <h2>Python 実行テスト</h2>
+  <textarea id="code" rows="8" cols="50">print("Hello Python!")</textarea>
+  <br />
+  <button onclick="runCode()">▶ 実行</button>
+
+  <pre id="output"></pre>
+
+  <script>
+    let pyodideReady = loadPyodide();
+
+    async function runCode() {
+      const pyodide = await pyodideReady;
+      try {
+        const code = document.getElementById("code").value;
+        const result = await pyodide.runPythonAsync(code);
+        document.getElementById("output").textContent = result ?? "";
+      } catch (err) {
+        document.getElementById("output").textContent = err;
+      }
+    }
+  </script>
+</body>
+</html>
