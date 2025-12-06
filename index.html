@@ -1,31 +1,194 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <meta charset="UTF-8" />
-  <title>My Python Runner</title>
+  <meta charset="UTF-8">
+  <title>Mini Colab</title>
+
+  <!-- Pyodide -->
   <script src="https://cdn.jsdelivr.net/pyodide/v0.26.1/full/pyodide.js"></script>
-</head>
-<body>
-  <h2>Python 実行テスト</h2>
-  <textarea id="code" rows="8" cols="50">print("Hello Python!")</textarea>
-  <br />
-  <button onclick="runCode()">▶ 実行</button>
 
-  <pre id="output"></pre>
+  <!-- CodeMirror（エディタ） -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.5/codemirror.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.5/theme/material.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.5/codemirror.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.5/mode/python/python.min.js"></script>
 
-  <script>
-    let pyodideReady = loadPyodide();
-
-    async function runCode() {
-      const pyodide = await pyodideReady;
-      try {
-        const code = document.getElementById("code").value;
-        const result = await pyodide.runPythonAsync(code);
-        document.getElementById("output").textContent = result ?? "";
-      } catch (err) {
-        document.getElementById("output").textContent = err;
-      }
+  <!-- Main CSS -->
+  <style>
+    body {
+      background: #1e1e1e;
+      color: #eee;
+      font-family: "Segoe UI", sans-serif;
+      margin: 0;
+      padding: 0;
     }
-  </script>
+
+    header {
+      background: #111;
+      padding: 15px 25px;
+      font-size: 20px;
+      font-weight: bold;
+      border-bottom: solid 1px #333;
+      color: #2ea8ff;
+    }
+
+    .container {
+      padding: 20px 25px 40px;
+      max-width: 1000px;
+      margin: auto;
+    }
+
+    h2 {
+      margin-top: 0;
+      font-size: 22px;
+      color: #82cfff;
+    }
+
+    #editor-wrapper {
+      background: #252525;
+      border-radius: 8px;
+      border: 1px solid #444;
+      overflow: hidden;
+    }
+
+    #editor {
+      height: 250px;
+    }
+
+    button {
+      padding: 10px 18px;
+      margin-top: 12px;
+      font-size: 15px;
+      font-weight: bold;
+      border: none;
+      color: white;
+      background: linear-gradient(135deg, #2e7dff, #1b5bd6);
+      border-radius: 6px;
+      cursor: pointer;
+      transition: 0.1s ease;
+    }
+
+    button:hover {
+      opacity: 0.9;
+      transform: translateY(-1px);
+    }
+
+    #output {
+      white-space: pre-wrap;
+      background: #111;
+      padding: 15px;
+      border-radius: 8px;
+      border: 1px solid #333;
+      margin-top: 15px;
+      min-height: 100px;
+    }
+
+    #plot-area img {
+      margin-top: 12px;
+      max-width: 100%;
+      border-radius: 8px;
+      border: 1px solid #333;
+    }
+  </style>
+</head>
+
+<body>
+
+<header>🔥 Mini Colab</header>
+
+<div class="container">
+
+  <h2>Python エディタ</h2>
+
+  <!-- Editor -->
+  <div id="editor-wrapper">
+    <textarea id="editor">print("Hello from Mini Colab!")</textarea>
+  </div>
+
+  <button onclick="runPython()">▶ 実行</button>
+
+  <h2>出力</h2>
+  <div id="output">ここに実行結果が表示されます</div>
+
+  <h2>画像（matplotlib など）</h2>
+  <div id="plot-area"></div>
+
+</div>
+
+<script>
+  // Pyodide 読み込み
+  let pyodideReady = loadPyodide();
+
+  // CodeMirror エディタセットアップ
+  const editor = CodeMirror.fromTextArea(
+    document.getElementById("editor"),
+    {
+      lineNumbers: true,
+      mode: "python",
+      theme: "material",
+      indentUnit: 4,
+      tabSize: 4
+    }
+  );
+
+  async function runPython() {
+    const pyodide = await pyodideReady;
+    const code = editor.getValue();
+
+    // 出力欄リセット
+    document.getElementById("output").textContent = "実行中...";
+    document.getElementById("plot-area").innerHTML = "";
+
+    // Python の print をキャプチャする
+    let output = [];
+    pyodide.runPython(`
+import sys
+class Catch:
+    def write(self, x):
+        if x.strip() != "":
+            js_output.append(x)
+    def flush(self):
+        pass
+sys.stdout = Catch()
+sys.stderr = Catch()
+`);
+    // JSからPythonへ配列を渡す
+    pyodide.globals.set("js_output", output);
+
+    try {
+      // 実行
+      await pyodide.runPythonAsync(code);
+
+      // Matplotlib 画像取得
+      try {
+        const png = pyodide.runPython(`
+import matplotlib.pyplot as plt
+import io, base64
+buf = io.BytesIO()
+plt.savefig(buf, format='png')
+plt.close()
+import base64
+base64.b64encode(buf.getvalue()).decode()
+        `);
+
+        if (png.length > 0) {
+          const img = document.createElement("img");
+          img.src = "data:image/png;base64," + png;
+          document.getElementById("plot-area").appendChild(img);
+        }
+
+      } catch (plotErr) {
+        // プロットなしなら無視
+      }
+
+      // 出力を表示
+      document.getElementById("output").textContent = output.join("");
+
+    } catch (err) {
+      document.getElementById("output").textContent = "エラー:\n" + err;
+    }
+  }
+</script>
+
 </body>
 </html>
